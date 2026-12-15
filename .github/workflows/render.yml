@@ -1,0 +1,77 @@
+name: Render Remotion Video
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Organize files into Remotion folder structure
+        run: |
+          mkdir -p src/ui src/scenes src/data src/lib public/sfx scripts out
+
+          for f in Bg.tsx Props.tsx EyeCloseup.tsx MG.tsx Character.tsx Icons.tsx Overlay.tsx; do
+            [ -f "$f" ] && mv "$f" src/ui/
+          done
+
+          for f in scenes1.tsx scenes2.tsx scenes3.tsx common.ts; do
+            [ -f "$f" ] && mv "$f" src/scenes/
+          done
+
+          for f in words.ts meta.ts captions.ts scenes.ts; do
+            [ -f "$f" ] && mv "$f" src/data/
+          done
+
+          [ -f "time.ts" ] && mv time.ts src/lib/
+
+          for f in index.ts Root.tsx Video.tsx; do
+            [ -f "$f" ] && mv "$f" src/
+          done
+
+          for f in voice1.mp3 voice2.mp3; do
+            [ -f "$f" ] && mv "$f" public/
+          done
+
+          for f in buzz.wav powerdown.wav chime.wav glitch.wav heart.wav slide.wav ring.wav sting.wav drone.wav pop.wav engine.wav chalk.wav drip.wav tick.wav whoosh.wav clunk.wav stamp.wav powerup.wav; do
+            [ -f "$f" ] && mv "$f" public/sfx/
+          done
+
+          for f in gen_data.py check_phrases.py gen_sfx.py part1.srt part2.srt; do
+            [ -f "$f" ] && mv "$f" scripts/
+          done
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install system libraries for Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || sudo apt-get install -y libasound2
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Ensure Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Render video
+        run: |
+          COMP_ID=$(grep -oE 'id=["'\''][^"'\'']+["'\'']' src/Root.tsx | head -n 1 | sed -E 's/id=["'\'']([^"'\'']+)["'\'']/\1/')
+          echo "Detected Composition ID: $COMP_ID"
+          npx remotion render src/index.ts "$COMP_ID" out/video.mp4
+
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: nokhop-video
+          path: out/video.mp4
+          retention-days: 7
+          
